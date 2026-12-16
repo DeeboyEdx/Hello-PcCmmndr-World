@@ -811,8 +811,34 @@ body:not(.ov-collapsed):not(.fullscreen.passive) #local-time { top: 76px !import
   // ── Data ──
   let idx = null, firstMs = 0, lastMs = 0;
   const monthCache = new Map();
+  // Month files are kept in the browser's Cache Storage under their content hash (from the manifest).
+  // Same hash as last visit -> no network request. New hash -> download, store, drop the old copy.
+  // Without Cache Storage (private windows, plain-http LAN) it falls back to a normal download.
+  const CACHE = 'globe-months-v1';
+  window.__G_NET = { months: 0, cached: 0 };
+  async function fetchMonth(m) {
+    const h = (idx.months.find(x => x.month === m) || {}).h;
+    const url = new URL('data/' + m + '.json' + (h ? '?v=' + h : ''), location.href).href;
+    let cache = null;
+    try { if (h && window.caches) cache = await caches.open(CACHE); } catch (_) {}
+    if (cache) {
+      const hit = await cache.match(url);
+      if (hit) { window.__G_NET.cached++; return hit.json(); }
+    }
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('month ' + m + ': HTTP ' + r.status);
+    window.__G_NET.months++;
+    if (cache) {
+      try {
+        await cache.put(url, r.clone());
+        for (const req of await cache.keys())   // remove older versions of this month
+          if (req.url !== url && req.url.includes('/data/' + m + '.json')) cache.delete(req);
+      } catch (_) {}
+    }
+    return r.json();
+  }
   const getMonth = (m) => {
-    if (!monthCache.has(m)) monthCache.set(m, fetch('data/' + m + '.json').then(r => r.json()));
+    if (!monthCache.has(m)) monthCache.set(m, fetchMonth(m));
     return monthCache.get(m);
   };
   async function loadWindow(ms, sp) {
@@ -885,7 +911,7 @@ body:not(.ov-collapsed):not(.fullscreen.passive) #local-time { top: 76px !import
   window.__G_READY = (async () => {
     const msg = document.createElement('div'); msg.id = 'ov-msg'; msg.textContent = 'Loading activity…';
     document.body.appendChild(msg);
-    idx = await (await fetch('data/index.json')).json();
+    idx = await (await fetch('data/index.json', { cache: 'no-cache' })).json();   // always the latest manifest
     window.__G_COORDS = idx.coords;
     const days = Object.keys(idx.daily);
     firstMs = Date.parse(days[0] + 'T00:00:00Z');
