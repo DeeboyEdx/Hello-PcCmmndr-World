@@ -2509,7 +2509,10 @@ function updateLocalTime() {
 }
 // Keep the clock clear of the leaderboard and the info button: if it would overlap them at the top,
 // it moves down to sit just above the bottom controls. Checked a few times a second.
-let __ltCheck = 0;
+// Moving down happens at once (no overlap is ever shown); moving back up waits until the top has
+// stayed clear for 3.5 s, so a busy leaderboard doesn't make the clock bounce between the two spots.
+let __ltCheck = 0, __ltLow = false, __ltClearSince = 0;
+const __LT_SETTLE_MS = 3500;
 function __placeLocalTime(el) {
   const now = performance.now(); if (now - __ltCheck < 300) return; __ltCheck = now;
   if (el.style.transform === 'none') return;           // the viewer dragged it somewhere: leave it there
@@ -2521,7 +2524,16 @@ function __placeLocalTime(el) {
     const boxes = id === 'country-board' ? [...o.children].map(c => c.getBoundingClientRect()) : [o.getBoundingClientRect()];
     return boxes.some(b => b.width && b.height && b.left < r.right + pad && b.right > r.left - pad && b.top < r.bottom + pad && b.bottom > r.top - pad);
   });
-  if (!hits) return;
+  if (!hits) {
+    if (!__ltLow) return;                                   // already at the top
+    if (!__ltClearSince) __ltClearSince = now;
+    if (now - __ltClearSince < __LT_SETTLE_MS) { __ltLowTop(el, r); return; }   // not settled yet: stay low
+    __ltLow = false; __ltClearSince = 0; return;            // clear long enough: back to the top
+  }
+  __ltLow = true; __ltClearSince = 0;
+  __ltLowTop(el, r);
+}
+function __ltLowTop(el, r) {
   const anchors = ['ar-toggle', 'loop-toggle', 'timeline'].map(id => document.getElementById(id))
     .filter(Boolean).map(e => e.getBoundingClientRect()).filter(b => b.height).map(b => b.top);
   const bottom = anchors.length ? Math.min(...anchors) : innerHeight - 60;
