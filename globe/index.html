@@ -665,7 +665,7 @@ body.fullscreen.passive #tl-heatmap {
 <div id="tl-heatmap-mask"></div>
 
 <script>
-window.__G_PAGE_ID = '6a2f9f12ed';
+window.__G_PAGE_ID = '6abdd885ca';
 // one listener per call site; a rebuild replaces the handler instead of adding another listener
 window.__latest = function (id, target, type, fn, opts) {
   const k = '__ls' + id;
@@ -1214,9 +1214,10 @@ body:not(.ov-collapsed):not(.fullscreen.passive) #local-time { top: calc(var(--o
         if (affects) await switchTo(S.curMs, S.span, { seekMs: S.curMs, keepPlaying: true });
         else refreshBar();
         flashDays(oldDaily);
+        if (affects) { countUp(oldN, S.n); pulseNewStretch(oldLast, newLast); }
+        await new Promise(r => setTimeout(r, 3000));   // let the animation play first, then the notification
         showToast(added > 0 ? `New activity · +${added.toLocaleString()} session${added === 1 ? '' : 's'}` : 'Activity data refreshed',
                   `through ${window.__G_TIME.fmt(newLast, 'datetime')}` + (affects ? '' : ' · the period you are watching is unchanged'));
-        if (affects) { countUp(oldN, S.n); pulseNewStretch(oldLast, newLast); }
       } catch (e) { console.warn('update check failed', e); }
       finally { checking = false; }
     }
