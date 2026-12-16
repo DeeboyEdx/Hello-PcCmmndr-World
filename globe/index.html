@@ -691,7 +691,7 @@ window.__latest = function (id, target, type, fn, opts) {
 #ov-canvas { flex: none; width: 100% !important; height: 34px !important; min-height: 0; display: block; cursor: pointer; position: static !important; touch-action: none; }
 #ov-canvas.grab { cursor: grab; }
 #ov-canvas.dragging { cursor: grabbing; }
-#ov-tip { position: fixed; top: 68px; z-index: 10071; background: #0b1424; border: 1px solid #2a3b55;
+#ov-tip { position: fixed; top: calc(var(--ov-h, 66px) + 2px); z-index: 10071; background: #0b1424; border: 1px solid #2a3b55;
           color: #dde; font-size: 11px; padding: 2px 6px; border-radius: 3px; pointer-events: none; display: none; white-space: nowrap; }
 #ov-msg { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); z-index: 10072;
           color: #9ab; font: 14px system-ui, sans-serif; }
@@ -713,9 +713,14 @@ body.fullscreen.passive #ov { transform: translateY(calc(-100% - 12px)); }
 #ov-playlbl { font-size: 12px; color: #8aa; white-space: nowrap; }
 /* make room for the bar (not while it is tucked away) */
 body:not(.ov-collapsed):not(.fullscreen.passive) #panel, body:not(.ov-collapsed):not(.fullscreen.passive) #country-board,
-body:not(.ov-collapsed):not(.fullscreen.passive) #info-wrap { top: 82px !important; }
-body:not(.ov-collapsed):not(.fullscreen.passive) #local-time { top: 76px !important; }
-@media (max-width: 700px) { #ov-count, #ov-now, #ov-playlbl { display: none; } #ov-period { font-size: 14px; } }
+body:not(.ov-collapsed):not(.fullscreen.passive) #info-wrap { top: calc(var(--ov-h, 66px) + 16px) !important; }
+body:not(.ov-collapsed):not(.fullscreen.passive) #local-time { top: calc(var(--ov-h, 66px) + 10px) !important; }
+#local-time { text-align: center; line-height: 1.2; }
+#local-time .lt-place { font-size: 0.6em; color: #8fb0cc; }
+#ov { height: auto !important; }
+@media (max-width: 700px) { #ov-count, #ov-now, #ov-playlbl { display: none; } #ov-period { font-size: 14px; }
+  #ov-top { flex-wrap: wrap; height: auto; row-gap: 4px; padding-bottom: 2px; }
+  #ov-spans { margin-left: auto; } }
 </style>
 <script>
 (function () {
@@ -992,6 +997,9 @@ body:not(.ov-collapsed):not(.fullscreen.passive) #local-time { top: 76px !import
       if (e.key === '+' || e.key === '=') stepPlay(+1);
       if (e.key === '-' || e.key === '_') stepPlay(-1);
     });
+    // publish the bar's height (it wraps to two rows on narrow screens)
+    const setH = () => document.documentElement.style.setProperty('--ov-h', bar.offsetHeight + 'px');
+    setH(); if (window.ResizeObserver) new ResizeObserver(setH).observe(bar); else window.addEventListener('resize', setH);
     showBusy = (on) => { $('ov-busy').style.visibility = on ? 'visible' : 'hidden'; };
     refreshBar = () => {
       $('ov-period').textContent = periodLabel(S.ws, S.we, S.span);
@@ -2494,7 +2502,30 @@ function updateLocalTime() {
              `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`;
   const sign = offset >= 0 ? '+' : '';
   const place = best && __regionName ? `Time in ${__regionName.of(best)}` : 'Time where the globe faces';
-  document.getElementById('local-time').textContent = `${place} · ${ts} (≈UTC${sign}${offset})`;
+  const el = document.getElementById('local-time');
+  const html = `<div class="lt-place">${place} (≈UTC${sign}${offset})</div><div class="lt-ts">${ts}</div>`;
+  if (el.innerHTML !== html) el.innerHTML = html;
+  __placeLocalTime(el);
+}
+// Keep the clock clear of the leaderboard and the info button: if it would overlap them at the top,
+// it moves down to sit just above the bottom controls. Checked a few times a second.
+let __ltCheck = 0;
+function __placeLocalTime(el) {
+  const now = performance.now(); if (now - __ltCheck < 300) return; __ltCheck = now;
+  if (el.style.transform === 'none') return;           // the viewer dragged it somewhere: leave it there
+  el.style.removeProperty('top');
+  const r = el.getBoundingClientRect(), pad = 10;
+  const hits = ['country-board', 'info-left'].some(id => {
+    const o = document.getElementById(id); if (!o) return false;
+    // the leaderboard's box is as wide as its widest row; use the rows actually showing
+    const boxes = id === 'country-board' ? [...o.children].map(c => c.getBoundingClientRect()) : [o.getBoundingClientRect()];
+    return boxes.some(b => b.width && b.height && b.left < r.right + pad && b.right > r.left - pad && b.top < r.bottom + pad && b.bottom > r.top - pad);
+  });
+  if (!hits) return;
+  const anchors = ['ar-toggle', 'loop-toggle', 'timeline'].map(id => document.getElementById(id))
+    .filter(Boolean).map(e => e.getBoundingClientRect()).filter(b => b.height).map(b => b.top);
+  const bottom = anchors.length ? Math.min(...anchors) : innerHeight - 60;
+  el.style.setProperty('top', Math.max(0, bottom - r.height - 12) + 'px', 'important');
 }
 
 // ── Draggable timestamp (desktop only) ──────────────────────────────────────
