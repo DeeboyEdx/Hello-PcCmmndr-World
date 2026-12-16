@@ -665,7 +665,7 @@ body.fullscreen.passive #tl-heatmap {
 <div id="tl-heatmap-mask"></div>
 
 <script>
-window.__G_PAGE_ID = '6abdd885ca';
+window.__G_PAGE_ID = 'c127ee67a6';
 // one listener per call site; a rebuild replaces the handler instead of adding another listener
 window.__latest = function (id, target, type, fn, opts) {
   const k = '__ls' + id;
@@ -936,6 +936,20 @@ body:not(.ov-collapsed):not(.fullscreen.passive) #local-time { top: calc(var(--o
     document.body.appendChild(msg);
     idx = await (await fetch('data/index.json', { cache: 'no-cache' })).json();   // always the latest manifest
     window.__G_COORDS = idx.coords;
+    // ?demo=update : start with the newest sessions held back, then "receive" them ~12 s later (shows the update animation)
+    // ?demo=reload : show the new-version countdown ~10 s after load
+    if (P.get('demo') === 'update') {
+      const last = idx.months[idx.months.length - 1];
+      const f = await (await fetch('data/' + last.month + '.json?v=' + last.h)).json();
+      const N = Math.min(60, Math.floor(f.dt.length / 3));
+      let t = f.t0; const ts = f.dt.map(d => (t += d));
+      const daily = { ...idx.daily };
+      for (const s of ts.slice(-N)) { const k = new Date(s * 1000).toISOString().slice(0, 10); if (--daily[k] <= 0) delete daily[k]; }
+      monthCache.set(last.month, Promise.resolve({ ...f, dt: f.dt.slice(0, -N), k: f.k.slice(0, -N) }));
+      idx = { ...idx, daily, months: idx.months.map(m => m === last ? { ...m, events: m.events - N, h: 'demo' } : m) };
+      setTimeout(() => window.__G_checkUpdates && window.__G_checkUpdates(), 12000);
+    }
+    if (P.get('demo') === 'reload') setTimeout(() => window.__G_pageUpdated && window.__G_pageUpdated(), 10000);
     setRange();
     const sp = SPANS.includes(P.get('span')) ? P.get('span') : 'month';
     let from = P.get('from') ? etMidnight(...P.get('from').split('-').map((v, i) => i === 1 ? v - 1 : +v)) : NaN;
@@ -1180,7 +1194,7 @@ body:not(.ov-collapsed):not(.fullscreen.passive) #local-time { top: calc(var(--o
     function pageUpdated() {
       const ov = document.getElementById('reload-overlay'), cd = document.getElementById('reload-countdown');
       // reopen on the moment being watched (the address bar already holds the period)
-      const u = new URL(location.href);
+      const u = new URL(location.href); u.searchParams.delete('demo');
       if (S.total) u.searchParams.set('t', Math.max(0, Math.min(1, (S.curMs - S.ws) / (S.total * 1000))).toFixed(4));
       history.replaceState(null, '', u.toString());
       if (!ov) { location.reload(); return; }
@@ -1224,7 +1238,8 @@ body:not(.ov-collapsed):not(.fullscreen.passive) #local-time { top: calc(var(--o
     const maybeCheck = () => { if (!document.hidden && Date.now() - lastCheck >= POLL_MS) checkUpdates(); };
     setInterval(maybeCheck, Math.min(POLL_MS, 30000));
     document.addEventListener('visibilitychange', maybeCheck);
-    window.__G_checkUpdates = checkUpdates;   // for testing
+    window.__G_checkUpdates = checkUpdates;   // for testing and ?demo=
+    window.__G_pageUpdated = pageUpdated;
 
     // Times: Local / UTC switch, added to the page's control panel (right-click to open it)
     const panel = document.getElementById('panel');
