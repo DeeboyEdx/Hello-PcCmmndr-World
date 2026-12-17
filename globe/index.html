@@ -665,7 +665,7 @@ body.fullscreen.passive #tl-heatmap {
 <div id="tl-heatmap-mask"></div>
 
 <script>
-window.__G_PAGE_ID = 'c127ee67a6';
+window.__G_PAGE_ID = 'bcfaa4b74d';
 // one listener per call site; a rebuild replaces the handler instead of adding another listener
 window.__latest = function (id, target, type, fn, opts) {
   const k = '__ls' + id;
@@ -723,6 +723,11 @@ body.ov-collapsed #ov-toast { top: 16px; }
               box-shadow: 0 0 14px rgba(60,255,170,0.75); animation: ov-pulse 1.1s ease-in-out 5; }
 @keyframes ov-pulse { 0%, 100% { opacity: 0.1; } 50% { opacity: 1; } }
 #ov-count.bump { color: #7fffc4; }
+#ov-hint { position: fixed; z-index: 10074; max-width: min(300px, 90vw); background: #0d1a2e; border: 1px solid #4a7cc0;
+           color: #e4eefc; font: 12.5px/1.35 system-ui, sans-serif; padding: 7px 11px; border-radius: 7px; pointer-events: none;
+           box-shadow: 0 4px 16px rgba(0,0,0,0.5); opacity: 0; transform: translateY(-4px); transition: opacity 0.25s, transform 0.25s; }
+#ov-hint.show { opacity: 1; transform: translateY(0); }
+#ov-hint b { color: #fff; }
 #ov-playlbl { font-size: 12px; color: #8aa; white-space: nowrap; }
 /* make room for the bar (not while it is tucked away) */
 body:not(.ov-collapsed):not(.fullscreen.passive) #panel, body:not(.ov-collapsed):not(.fullscreen.passive) #country-board,
@@ -997,7 +1002,21 @@ body:not(.ov-collapsed):not(.fullscreen.passive) #local-time { top: calc(var(--o
     $('ov-next').onclick = () => switchTo(S.we, S.span, { keepPlaying: true });
     const auto = $('ov-auto');
     const paintAuto = () => auto.classList.toggle('on', autoAdvance);
-    auto.onclick = () => { autoAdvance = !autoAdvance; paintAuto(); setUrl(); };
+    // a short explanation under a control, right after it is used (works for touch too)
+    const hint = document.createElement('div'); hint.id = 'ov-hint'; document.body.appendChild(hint);
+    let hintTimer = null;
+    const showHint = (anchor, html) => {
+      hint.innerHTML = html; hint.classList.add('show');
+      const r = anchor.getBoundingClientRect(), w = hint.offsetWidth;
+      hint.style.left = Math.max(6, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 6)) + 'px';
+      hint.style.top = (r.bottom + 8) + 'px';
+      clearTimeout(hintTimer); hintTimer = setTimeout(() => hint.classList.remove('show'), 4500);
+    };
+    const spanWord = () => SPAN_LABEL[S.span].toLowerCase();
+    auto.onclick = () => { autoAdvance = !autoAdvance; paintAuto(); setUrl();
+      showHint(auto, autoAdvance
+        ? `<b>Auto-advance on</b><br>When this ${spanWord()} finishes playing, the next ${spanWord()} starts automatically.`
+        : `<b>Auto-advance off</b><br>Playback stops at the end of this ${spanWord()}.`); };
     paintAuto(); if (small) auto.textContent = '⟳';
     document.addEventListener('keydown', (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
@@ -1017,10 +1036,12 @@ body:not(.ov-collapsed):not(.fullscreen.passive) #local-time { top: calc(var(--o
       sel.value = String(playSec);
       $('ov-playlbl').textContent = `${SPAN_LABEL[S.span]} plays in`;
     };
-    sel.onchange = () => { window.__G_PLAY.set(+sel.value); sel.blur(); };
+    const playHint = () => showHint(sel, `<b>Playback: ${durLabel(playSec)} per ${spanWord()}</b><br>A whole ${spanWord()} of activity now plays in ${durLabel(playSec)} ` +
+      `(${Math.round((S.we - S.ws) / 1000 / playSec).toLocaleString()}× real time). Pick a longer time to slow it down.`);
+    sel.onchange = () => { window.__G_PLAY.set(+sel.value); sel.blur(); playHint(); };
     const stepPlay = (dir) => {   // dir +1 = faster (shorter), -1 = slower (longer)
       const next = dir > 0 ? [...PLAY_PRESETS].reverse().find(v => v < playSec - 0.5) : PLAY_PRESETS.find(v => v > playSec + 0.5);
-      if (next) window.__G_PLAY.set(next);
+      if (next) { window.__G_PLAY.set(next); playHint(); }
     };
     document.addEventListener('keydown', (e) => {
       if (e.target.tagName === 'INPUT' && e.target.type !== 'range' || e.target.tagName === 'TEXTAREA' || e.ctrlKey || e.metaKey) return;
