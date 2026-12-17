@@ -665,7 +665,7 @@ body.fullscreen.passive #tl-heatmap {
 <div id="tl-heatmap-mask"></div>
 
 <script>
-window.__G_PAGE_ID = '0ab7364c8d';
+window.__G_PAGE_ID = '12407ee3e4';
 // one listener per call site; a rebuild replaces the handler instead of adding another listener
 window.__latest = function (id, target, type, fn, opts) {
   const k = '__ls' + id;
@@ -1189,7 +1189,7 @@ body:not(.ov-collapsed):not(.fullscreen.passive) #local-time { top: calc(var(--o
     const unpub = document.createElement('div'); unpub.id = 'ov-unpub'; document.body.appendChild(unpub);
     function markUnpublished(ms) {
       const past = prevLast != null && ms > prevLast + 60000;
-      if (past) nodata.innerHTML = `No or partial activity has been published to the globe for this period so far.` +
+      if (past) nodata.innerHTML = `No or partial activity has been published to the globe for this period.` +
         `<div class="sub">Activity is published up to ${window.__G_TIME.fmt(prevLast, 'datetime')}.</div>`;
       nodata.classList.toggle('show', past);
       const track = document.getElementById('tl-track');
