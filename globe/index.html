@@ -487,7 +487,7 @@ body.fullscreen.passive #tl-heatmap {
     <div id="info-date-range" style="font-size:10px;letter-spacing:0.5px;color:#88bbff;margin:-4px 0 10px;text-transform:uppercase;"></div>
     <p>Every blip on this globe is a real person asking their Amazon Alexa to control their PC via <a href="https://pccommander.net" target="_blank" style="color:#00c896;text-decoration:none;white-space:nowrap;">PC Commander</a>, a hands-free voice-control skill. Watch real-world usage play out across AWS regions worldwide.</p>
     <p>The globe auto-rotates by default. Switch to <span class="hl">Chase Cam</span> to follow the most active region as the timeline advances, or use <span class="hl">Free Cam</span> mode and drag the globe to explore freely.</p>
-    <p><span class="hl">Locale timestamp</span> shows the approximate local time for the region currently facing the camera.</p>
+    <p><span class="hl">Clocks:</span> the time at the top right and beside the timeline is the moment being replayed, in your time zone (switch to UTC in the right-click panel). The <span class="hl">floating clock</span> near the top of the globe is different: it shows the approximate local time in the place the globe is facing, which it names above the time.</p>
   </div>
 </div>
 <canvas id="c"></canvas>
@@ -665,7 +665,7 @@ body.fullscreen.passive #tl-heatmap {
 <div id="tl-heatmap-mask"></div>
 
 <script>
-window.__G_PAGE_ID = 'bcfaa4b74d';
+window.__G_PAGE_ID = '0ab7364c8d';
 // one listener per call site; a rebuild replaces the handler instead of adding another listener
 window.__latest = function (id, target, type, fn, opts) {
   const k = '__ls' + id;
@@ -726,8 +726,16 @@ body.ov-collapsed #ov-toast { top: 16px; }
 #ov-hint { position: fixed; z-index: 10074; max-width: min(300px, 90vw); background: #0d1a2e; border: 1px solid #4a7cc0;
            color: #e4eefc; font: 12.5px/1.35 system-ui, sans-serif; padding: 7px 11px; border-radius: 7px; pointer-events: none;
            box-shadow: 0 4px 16px rgba(0,0,0,0.5); opacity: 0; transform: translateY(-4px); transition: opacity 0.25s, transform 0.25s; }
-#ov-hint.show { opacity: 1; transform: translateY(0); }
+#ov-hint.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
 #ov-hint b { color: #fff; }
+#ov-nodata { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 10055; pointer-events: none;
+             background: rgba(8,12,28,0.82); border: 1px dashed rgba(140,170,210,0.55); color: #c8d6ea; border-radius: 10px;
+             padding: 10px 18px; font: 14px/1.4 system-ui, sans-serif; text-align: center; max-width: min(480px, 88vw);
+             opacity: 0; transition: opacity 0.6s; }
+#ov-nodata.show { opacity: 1; }
+#ov-nodata .sub { font-size: 12px; color: #8fa3bd; }
+#ov-unpub { position: fixed; z-index: 10059; pointer-events: none; border-radius: 0 4px 4px 0; display: none;
+            background: repeating-linear-gradient(135deg, rgba(150,170,200,0.22) 0 4px, transparent 4px 9px); }
 #ov-playlbl { font-size: 12px; color: #8aa; white-space: nowrap; }
 /* make room for the bar (not while it is tucked away) */
 body:not(.ov-collapsed):not(.fullscreen.passive) #panel, body:not(.ov-collapsed):not(.fullscreen.passive) #country-board,
@@ -1004,14 +1012,23 @@ body:not(.ov-collapsed):not(.fullscreen.passive) #local-time { top: calc(var(--o
     const paintAuto = () => auto.classList.toggle('on', autoAdvance);
     // a short explanation under a control, right after it is used (works for touch too)
     const hint = document.createElement('div'); hint.id = 'ov-hint'; document.body.appendChild(hint);
-    let hintTimer = null;
+    // Like the intro message, but shorter: shown for 4 s; if the pointer is over it (or over the control) when
+    // that time is up, it stays until the pointer leaves, then fades 2 s later.
+    let hintTimer = null, hintHover = false, hintExpired = false, hintAnchor = null;
+    const hideHint = () => { hint.classList.remove('show'); hintAnchor = null; };
     const showHint = (anchor, html) => {
-      hint.innerHTML = html; hint.classList.add('show');
+      hint.innerHTML = html; hint.classList.add('show'); hintAnchor = anchor; hintExpired = false;
+      hintHover = anchor.matches(':hover');
       const r = anchor.getBoundingClientRect(), w = hint.offsetWidth;
       hint.style.left = Math.max(6, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 6)) + 'px';
       hint.style.top = (r.bottom + 8) + 'px';
-      clearTimeout(hintTimer); hintTimer = setTimeout(() => hint.classList.remove('show'), 4500);
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(() => { hintExpired = true; if (!hintHover) hideHint(); }, 4000);
     };
+    const hintEnter = (e) => { if (e.pointerType === 'touch') return; if (e.currentTarget === hint || e.currentTarget === hintAnchor) { hintHover = true; if (hintExpired) clearTimeout(hintTimer); } };
+    const hintLeave = (e) => { if (e.pointerType === 'touch') return; hintHover = false; if (hintExpired && hint.classList.contains('show')) { clearTimeout(hintTimer); hintTimer = setTimeout(hideHint, 2000); } };
+    hint.addEventListener('pointerenter', hintEnter); hint.addEventListener('pointerleave', hintLeave);
+    const watchHover = (el) => { el.addEventListener('pointerenter', hintEnter); el.addEventListener('pointerleave', hintLeave); };
     const spanWord = () => SPAN_LABEL[S.span].toLowerCase();
     auto.onclick = () => { autoAdvance = !autoAdvance; paintAuto(); setUrl();
       showHint(auto, autoAdvance
@@ -1038,6 +1055,7 @@ body:not(.ov-collapsed):not(.fullscreen.passive) #local-time { top: calc(var(--o
     };
     const playHint = () => showHint(sel, `<b>Playback: ${durLabel(playSec)} per ${spanWord()}</b><br>A whole ${spanWord()} of activity now plays in ${durLabel(playSec)} ` +
       `(${Math.round((S.we - S.ws) / 1000 / playSec).toLocaleString()}× real time). Pick a longer time to slow it down.`);
+    watchHover(auto); watchHover(sel);
     sel.onchange = () => { window.__G_PLAY.set(+sel.value); sel.blur(); playHint(); };
     const stepPlay = (dir) => {   // dir +1 = faster (shorter), -1 = slower (longer)
       const next = dir > 0 ? [...PLAY_PRESETS].reverse().find(v => v < playSec - 0.5) : PLAY_PRESETS.find(v => v > playSec + 0.5);
@@ -1165,19 +1183,38 @@ body:not(.ov-collapsed):not(.fullscreen.passive) #local-time { top: calc(var(--o
       } else switchTo(ms, S.span, { keepPlaying: true });
     });
     cv.addEventListener('pointerleave', () => { if (!drag) tip.style.display = 'none'; });
+    // After the last published session: a note on the globe, and a hatched stretch on the scrubber.
+    // Only for the stretch between the newest data and the end of the timeline, never for quiet history.
+    const nodata = document.createElement('div'); nodata.id = 'ov-nodata'; document.body.appendChild(nodata);
+    const unpub = document.createElement('div'); unpub.id = 'ov-unpub'; document.body.appendChild(unpub);
+    function markUnpublished(ms) {
+      const past = prevLast != null && ms > prevLast + 60000;
+      if (past) nodata.innerHTML = `No or partial activity has been published to the globe for this period so far.` +
+        `<div class="sub">Activity is published up to ${window.__G_TIME.fmt(prevLast, 'datetime')}.</div>`;
+      nodata.classList.toggle('show', past);
+      const track = document.getElementById('tl-track');
+      if (!track || !S.total || prevLast == null || prevLast >= S.ws + S.total * 1000) { unpub.style.display = 'none'; return; }
+      const r = track.getBoundingClientRect(), a = Math.max(0, (prevLast - S.ws) / (S.total * 1000));
+      Object.assign(unpub.style, { display: r.width ? 'block' : 'none', left: (r.left + a * r.width) + 'px', top: r.top + 'px',
+        width: ((1 - a) * r.width) + 'px', height: r.height + 'px' });
+    }
     window.__G.onTime = (ms) => {
       S.curMs = ms;
+      markUnpublished(ms);
       $('ov-now').textContent = nowLabel(ms);
       if (!drag) draw();
     };
     // ── Live updates: check the small manifest (and the page version) every few minutes while visible ──
-    const POLL_MS = Math.max(10, +P.get('poll') || 300) * 1000;
+    // public site: every 5 min. Local/LAN copy (the mock-up being edited): every 3 s, like the old dev auto-reload.
+    const LOCAL = /^(localhost|127\.|192\.168\.|10\.|100\.)/.test(location.hostname);
+    const POLL_MS = Math.max(2, +P.get('poll') || (LOCAL ? 3 : 300)) * 1000;
     let lastCheck = Date.now(), checking = false;
     const lastEventMs = async () => {
       const f = await getMonth(idx.months[idx.months.length - 1].month);
       let t = f.t0; for (const d of f.dt) t += d; return t * 1000;
     };
-    let prevLast = null; lastEventMs().then(v => { prevLast = v; });
+    const pubThrough = async () => idx.publishedThrough || lastEventMs();
+    let prevLast = null; pubThrough().then(v => { prevLast = v; });
     const toast = document.createElement('div'); toast.id = 'ov-toast'; document.body.appendChild(toast);
     let toastTimer = null;
     function showToast(main, sub) {
@@ -1232,7 +1269,10 @@ body:not(.ov-collapsed):not(.fullscreen.passive) #local-time { top: calc(var(--o
       try {
         try {
           const v = await (await fetch('version.json', { cache: 'no-cache' })).json();
-          if (window.__G_PAGE_ID && v.page && v.page !== window.__G_PAGE_ID) { pageUpdated(); return; }
+          if (window.__G_PAGE_ID && v.page && v.page !== window.__G_PAGE_ID) {
+            // reload once per new version; if the reload still served the old page (a cache), don't loop
+            if (sessionStorage.getItem('globeReloadedFor') !== v.page) { sessionStorage.setItem('globeReloadedFor', v.page); pageUpdated(); return; }
+          }
         } catch (_) {}
         const nidx = await (await fetch('data/index.json', { cache: 'no-cache' })).json();
         const oldH = new Map(idx.months.map(m => [m.month, m.h]));
@@ -1244,7 +1284,7 @@ body:not(.ov-collapsed):not(.fullscreen.passive) #local-time { top: calc(var(--o
         idx = nidx; window.__G_COORDS = idx.coords;
         if (keysChanged) monthCache.clear(); else changed.forEach(m => monthCache.delete(m));
         setRange(); recalcDaily();
-        const newLast = await lastEventMs(), oldLast = prevLast ?? newLast; prevLast = newLast;
+        const newLast = await pubThrough(), oldLast = prevLast ?? newLast; prevLast = newLast;
         const affects = monthsIn(S.ws, S.we).some(m => changed.includes(m));
         if (affects) await switchTo(S.curMs, S.span, { seekMs: S.curMs, keepPlaying: true });
         else refreshBar();
